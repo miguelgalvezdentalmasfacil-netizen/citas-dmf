@@ -1237,7 +1237,6 @@ button, a, input, select, textarea, .seg button, .card, .row, .btn, .icon-btn {
             <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
           </svg>
           <input class="f-inp" id="f-q" placeholder="Buscar por paciente o teléfono...">
-          <button class="f-clear-btn hidden" id="b-clear-q" title="Borrar búsqueda">✕</button>
         </div>
         <div class="filters-top-right">
           <div class="date-filter-group" title="Filtrar por fecha y criterio">
@@ -1253,10 +1252,6 @@ button, a, input, select, textarea, .seg button, .card, .row, .btn, .icon-btn {
             </select>
           </div>
           <div class="filters-actions">
-            <button class="f-reset-btn hidden" id="b-reset-filters" title="Restablecer todos los filtros">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
-              <span>Limpiar</span>
-            </button>
             <button class="f-close-btn" id="b-close-filters" title="Ocultar barra de búsqueda y filtros">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
               <span>Ocultar</span>
@@ -3036,12 +3031,14 @@ function currentList(){
   const t=iso(new Date());let l=mine();
   const [wStart,wEnd]=getWeekRange(selectedWeekRef), [mStart,mEnd]=getMonthRange(selectedMonthRef);
   l=l.filter(isRealCita);
-  if(view==='hoy')l=l.filter(c=>c.fecha===t);
-  else if(view==='manana')l=l.filter(c=>c.fecha===addDays(t,1));
-  else if(view==='semana')l=l.filter(c=>c.fecha>=wStart&&c.fecha<=wEnd);
-  else if(view==='mes')l=l.filter(c=>c.fecha>=mStart&&c.fecha<=mEnd);
-
   const q=$('#f-q')?$('#f-q').value.toLowerCase().trim():'';
+  // Si hay búsqueda de texto → global (ignora filtro de vista/periodo)
+  if(!q){
+    if(view==='hoy')l=l.filter(c=>c.fecha===t);
+    else if(view==='manana')l=l.filter(c=>c.fecha===addDays(t,1));
+    else if(view==='semana')l=l.filter(c=>c.fecha>=wStart&&c.fecha<=wEnd);
+    else if(view==='mes')l=l.filter(c=>c.fecha>=mStart&&c.fecha<=mEnd);
+  }
   const d=$('#f-date')?$('#f-date').value:'';
   const dType=$('#f-date-type')?$('#f-date-type').value:'cita';
   const st=$('#f-st')?$('#f-st').value:'';
@@ -3260,14 +3257,15 @@ function render(){
     <div class="card stat"><label>Asistieron</label><b class="ok">${asis}</b></div>
     <div class="card stat"><label>No asistieron</label><b class="bad">${no}</b></div>
     <div class="card stat"><label>Asistencia</label><b>${tasa}</b></div>`;
-  if(!l.length){$('#content').innerHTML='<div class="card empty">No hay citas para mostrar en este periodo.</div>';return}
+  const hasQ=!!($('#f-q')&&$('#f-q').value.trim());
+  if(!l.length){$('#content').innerHTML=`<div class="card empty">${hasQ?'No se encontraron citas para esa búsqueda.':'No hay citas para mostrar en este periodo.'}</div>`;return}
   const sortByReg=($('#f-sort')&&$('#f-sort').value.startsWith('reg_'));
   let html='',cur=null;
   const rows=[];
   l.forEach(c=>{
     const groupKey=sortByReg?(c.creadoEl?c.creadoEl.slice(0,10):'sin_fecha'):c.fecha;
     const groupLabel=sortByReg?('Registradas el '+fmtLong(groupKey)):fmtLong(groupKey);
-    if((view==='todas'||view==='semana'||view==='mes')&&groupKey!==cur){
+    if((hasQ||view==='todas'||view==='semana'||view==='mes')&&groupKey!==cur){
       if(cur!==null)html+=`<div class="card list">${rows.splice(0).join('')}</div>`;
       cur=groupKey;
       html+=`<div class="day">${esc(groupLabel)}</div>`;
@@ -6685,8 +6683,6 @@ function checkFiltersActive(){
   if(d && dType !== 'cita') activeCount++;
 
   const isActive = activeCount > 0;
-  $('#b-reset-filters')?.classList.toggle('hidden', !isActive);
-  $('#b-clear-q')?.classList.toggle('hidden', !q);
 
   $('#f-q')?.classList.toggle('has-val', !!q);
   $('#f-date')?.classList.toggle('has-val', !!d);
@@ -6732,20 +6728,13 @@ function toggleFilters(force){
     $('#f-q')?.focus();
     enhanceAllSelects($('#filters'));
     enhanceAllDatePickers($('#filters'));
+  } else {
+    resetFilters();
   }
 }
 
 $('#b-toggle-filters')?.addEventListener('click', () => toggleFilters());
 $('#b-close-filters')?.addEventListener('click', () => toggleFilters(false));
-$('#b-reset-filters')?.addEventListener('click', resetFilters);
-$('#b-clear-q')?.addEventListener('click', ()=>{
-  if($('#f-q')) {
-    $('#f-q').value='';
-    $('#f-q').focus();
-  }
-  checkFiltersActive();
-  render();
-});
 
 if($('#f-q')){
   $('#f-q').addEventListener('input', ()=>{
