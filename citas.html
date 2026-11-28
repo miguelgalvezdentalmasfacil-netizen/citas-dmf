@@ -3899,6 +3899,28 @@ function openBudgetModal(citaId, pKey){
       <div style="font-size:11.5px;color:var(--text-muted);margin-bottom:8px">
         Marca con <b>check (✓)</b> las fases que el paciente vaya realizando o pagando para actualizar su avance y registrar el abono automáticamente.
       </div>
+      <div id="bp-add-paso-box" class="hidden" style="background:var(--bg-color);border:1px solid var(--border-dark);border-radius:var(--radius-md);padding:12px 14px;margin-bottom:10px">
+        <div style="font-size:12px;font-weight:600;color:var(--text-main);margin-bottom:8px">Nueva fase o procedimiento clínico</div>
+        <div class="grid2" style="gap:10px;margin-bottom:8px">
+          <div>
+            <label class="l" style="margin-bottom:4px">Nombre del procedimiento</label>
+            <input class="inp" id="bp-new-paso-desc" placeholder="ej. Resina 3.7 o Fase 1" style="padding:9px 12px;font-size:13px">
+          </div>
+          <div>
+            <label class="l" style="margin-bottom:4px">Costo ($ MXN)</label>
+            <input class="inp" id="bp-new-paso-monto" type="number" step="0.01" value="1000" placeholder="1000" style="padding:9px 12px;font-size:13px">
+          </div>
+        </div>
+        <div style="margin-bottom:10px">
+          <label class="l" style="margin-bottom:4px">Pieza(s) dental(es) (opcional)</label>
+          <input class="inp" id="bp-new-paso-piezas" placeholder="ej. 14 o 23, 24" style="padding:9px 12px;font-size:13px">
+        </div>
+        <div class="err" id="bp-new-paso-err" style="margin-bottom:6px;min-height:0"></div>
+        <div style="display:flex;gap:8px;justify-content:flex-end">
+          <button type="button" class="btn out sm" id="btn-cancel-new-paso">Cancelar</button>
+          <button type="button" class="btn btn-teal sm" id="btn-save-new-paso">Agregar Paso</button>
+        </div>
+      </div>
       <div id="bp-pasos-list" class="bp-pasos-list"></div>
     </div>
 
@@ -3907,6 +3929,28 @@ function openBudgetModal(citaId, pKey){
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
         <label class="l" style="margin-bottom:0">Historial de Abonos del Paciente</label>
         <button type="button" class="btn sm btn-teal" id="btn-add-abono-inline" style="padding:3px 9px;font-size:11.5px">+ Registrar Abono</button>
+      </div>
+      <div id="bp-add-abono-box" class="hidden" style="background:var(--bg-color);border:1px solid var(--border-dark);border-radius:var(--radius-md);padding:12px 14px;margin-bottom:10px">
+        <div style="font-size:12px;font-weight:600;color:var(--text-main);margin-bottom:8px">Registrar nuevo abono</div>
+        <div class="grid2" style="gap:10px;margin-bottom:8px">
+          <div>
+            <label class="l" style="margin-bottom:4px">Monto ($ MXN)</label>
+            <input class="inp" id="bp-new-abono-monto" type="number" step="0.01" value="1000" placeholder="ej. 1000" style="padding:9px 12px;font-size:13px">
+          </div>
+          <div>
+            <label class="l" style="margin-bottom:4px">Fecha del abono</label>
+            <input class="inp" id="bp-new-abono-fecha" type="date" value="${iso(new Date())}" style="padding:9px 12px;font-size:13px">
+          </div>
+        </div>
+        <div style="margin-bottom:10px">
+          <label class="l" style="margin-bottom:4px">Concepto</label>
+          <input class="inp" id="bp-new-abono-concepto" value="Abono a tratamiento" placeholder="ej. Abono a tratamiento" style="padding:9px 12px;font-size:13px">
+        </div>
+        <div class="err" id="bp-new-abono-err" style="margin-bottom:6px;min-height:0"></div>
+        <div style="display:flex;gap:8px;justify-content:flex-end">
+          <button type="button" class="btn out sm" id="btn-cancel-new-abono">Cancelar</button>
+          <button type="button" class="btn btn-teal sm" id="btn-save-new-abono">Registrar Abono</button>
+        </div>
       </div>
       <div id="bp-abonos-table" class="bp-abonos-table"></div>
     </div>
@@ -3963,36 +4007,78 @@ function openBudgetModal(citaId, pKey){
   $('#bp-abono-inicial')?.addEventListener('input', recalculateModalBudget);
 
   $('#btn-add-paso')?.addEventListener('click', () => {
-    const desc = prompt('Nombre del procedimiento o fase clínica:', `Fase ${currentModalPasos.length + 1}`);
-    if(!desc) return;
-    const montoStr = prompt('Costo de esta fase ($ MXN):', '1000');
-    const monto = parseFloat(montoStr) || 0;
-    const piezas = prompt('Pieza(s) dental(es) (opcional, ej. 14 o 23, 24):', '') || '';
+    const box = $('#bp-add-paso-box');
+    if(!box) return;
+    const isHidden = box.classList.contains('hidden');
+    box.classList.toggle('hidden', !isHidden);
+    if(isHidden){
+      if($('#bp-new-paso-desc')) $('#bp-new-paso-desc').value = `Fase ${currentModalPasos.length + 1}`;
+      if($('#bp-new-paso-monto')) $('#bp-new-paso-monto').value = '1000';
+      if($('#bp-new-paso-piezas')) $('#bp-new-paso-piezas').value = '';
+      if($('#bp-new-paso-err')) $('#bp-new-paso-err').textContent = '';
+      $('#bp-new-paso-desc')?.focus();
+      $('#bp-new-paso-desc')?.select();
+    }
+  });
+  $('#btn-cancel-new-paso')?.addEventListener('click', () => {
+    $('#bp-add-paso-box')?.classList.add('hidden');
+  });
+  $('#btn-save-new-paso')?.addEventListener('click', () => {
+    const desc = $('#bp-new-paso-desc')?.value.trim() || '';
+    const monto = parseFloat($('#bp-new-paso-monto')?.value) || 0;
+    const piezas = $('#bp-new-paso-piezas')?.value.trim() || '';
+    if(!desc){
+      if($('#bp-new-paso-err')) $('#bp-new-paso-err').textContent = 'Ingresa el nombre del procedimiento o fase.';
+      $('#bp-new-paso-desc')?.focus();
+      return;
+    }
     currentModalPasos.push({
       numero: currentModalPasos.length + 1,
-      descripcion: desc.trim(),
-      piezas: piezas.trim(),
+      descripcion: desc,
+      piezas: piezas,
       monto: monto,
       estado: 'Pendiente',
       completado: false
     });
+    $('#bp-add-paso-box')?.classList.add('hidden');
     renderModalPasos();
     recalculateModalBudget();
   });
 
   $('#btn-add-abono-inline')?.addEventListener('click', () => {
-    const montoStr = prompt('Monto del abono ($ MXN):', '1000');
-    if(!montoStr) return;
-    const monto = parseFloat(montoStr) || 0;
-    if(monto <= 0) return alert('Monto inválido.');
-    const concepto = prompt('Concepto del abono:', 'Abono a tratamiento') || 'Abono';
+    const box = $('#bp-add-abono-box');
+    if(!box) return;
+    const isHidden = box.classList.contains('hidden');
+    box.classList.toggle('hidden', !isHidden);
+    if(isHidden){
+      if($('#bp-new-abono-monto')) $('#bp-new-abono-monto').value = '1000';
+      if($('#bp-new-abono-fecha')) $('#bp-new-abono-fecha').value = iso(new Date());
+      if($('#bp-new-abono-concepto')) $('#bp-new-abono-concepto').value = 'Abono a tratamiento';
+      if($('#bp-new-abono-err')) $('#bp-new-abono-err').textContent = '';
+      $('#bp-new-abono-monto')?.focus();
+      $('#bp-new-abono-monto')?.select();
+    }
+  });
+  $('#btn-cancel-new-abono')?.addEventListener('click', () => {
+    $('#bp-add-abono-box')?.classList.add('hidden');
+  });
+  $('#btn-save-new-abono')?.addEventListener('click', () => {
+    const monto = parseFloat($('#bp-new-abono-monto')?.value) || 0;
+    const fechaVal = $('#bp-new-abono-fecha')?.value || iso(new Date());
+    const concepto = $('#bp-new-abono-concepto')?.value.trim() || 'Abono a tratamiento';
+    if(monto <= 0){
+      if($('#bp-new-abono-err')) $('#bp-new-abono-err').textContent = 'Ingresa un monto válido mayor a 0.';
+      $('#bp-new-abono-monto')?.focus();
+      return;
+    }
     currentModalAbonos.push({
       id: 'ab_' + uid(),
-      fecha: new Date().toISOString(),
+      fecha: fechaVal + 'T12:00:00.000Z',
       monto: monto,
       concepto: concepto,
       asesor: user ? user.nombre : 'Miguel'
     });
+    $('#bp-add-abono-box')?.classList.add('hidden');
     renderModalAbonos();
     recalculateModalBudget();
   });
