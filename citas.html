@@ -1303,7 +1303,7 @@ button, a, input, select, textarea, .seg button, .card, .row, .btn, .icon-btn {
 const SUCURSALES=['Tijuana','Mexicali Obregón','Mexicali Villa Verde','Ensenada'];
 const TRATAMIENTOS=['Valoración','Limpieza dental','Ortodoncia (brackets)','Alineadores','Endodoncia','Extracción','Resina','Corona','Implante','Blanqueamiento','Prótesis','Otro'];
 const TIPOS=['Nueva','Reagenda'];
-const ORIGENES=['Publicidad Externa','Publicidad Interna'];
+const ORIGENES=['Publicidad Externa','Publicidad Interna','Convenio'];
 const PAQUETES=['Individual','Dual','Familiar'];
 const ESTATUS=['Pendiente','Confirmada','Asistió','No asistió','Reagendó','Canceló'];
 /* Usuarios de ejemplo — cambia nombres y PIN aquí */
@@ -1754,6 +1754,14 @@ function getCitaOrigenLabel(c){
     }
   }
   return fmtOrigenShort(ori);
+}
+function isConvenioCita(c){
+  if(!c) return false;
+  const paqRaw = String(c.paquete || '').trim().toLowerCase();
+  const oriRaw = String(c.origen || '').trim().toLowerCase();
+  const tipRaw = String(c.tipo || '').trim().toLowerCase();
+  const traRaw = String(c.tratamiento || '').trim().toLowerCase();
+  return oriRaw.includes('convenio') || paqRaw.includes('convenio') || tipRaw.includes('convenio') || traRaw.includes('convenio');
 }
 
 /* ============ BUDGET & TREATMENT PLAN HELPERS ============ */
@@ -4718,6 +4726,7 @@ function openReportModal(){
           <button class="${repConfig.origen==='todos'?'on':''}" data-ori="todos" style="flex:1">Todos los Orígenes</button>
           <button class="${repConfig.origen==='externa'?'on':''}" data-ori="externa" style="flex:1">Publicidad Externa</button>
           <button class="${repConfig.origen==='interna'?'on':''}" data-ori="interna" style="flex:1">Publicidad Interna</button>
+          <button class="${repConfig.origen==='convenio'?'on':''}" data-ori="convenio" style="flex:1">Convenio</button>
         </div>
       </div>
 
@@ -5025,7 +5034,7 @@ function renderPdfPreview(){
   const generatedStr=fmtDateLongEs(iso(now));
 
   const asesorName=repConfig.asesor==='todos'?'Todos los Asesores':nameOf(repConfig.asesor);
-  const origenLabel=repConfig.origen==='externa'?'Publicidad Externa':(repConfig.origen==='interna'?'Publicidad Interna':'Todos los Orígenes');
+  const origenLabel=repConfig.origen==='externa'?'Publicidad Externa':(repConfig.origen==='interna'?'Publicidad Interna':(repConfig.origen==='convenio'?'Convenio':'Todos los Orígenes'));
   const basisIsReg=(repConfig.dateBasis==='registro');
   const basisLabel=basisIsReg?'Filtrado por Fecha de Registro':'Filtrado por Fecha de Cita';
 
@@ -5042,6 +5051,8 @@ function renderPdfPreview(){
     list=list.filter(c=>c.origen&&c.origen.includes('Externa'));
   } else if(repConfig.origen==='interna'){
     list=list.filter(c=>c.origen&&c.origen.includes('Interna'));
+  } else if(repConfig.origen==='convenio'){
+    list=list.filter(c=>isConvenioCita(c));
   }
 
   if(repConfig.type==='presupuestos'){
@@ -5055,6 +5066,8 @@ function renderPdfPreview(){
       bList=bList.filter(b=>{ const o = getBudgetOrigen(b); return o && o.includes('Externa'); });
     } else if(repConfig.origen==='interna'){
       bList=bList.filter(b=>{ const o = getBudgetOrigen(b); return o && o.includes('Interna'); });
+    } else if(repConfig.origen==='convenio'){
+      bList=bList.filter(b=>{ const o = getBudgetOrigen(b); return o && o.toLowerCase().includes('convenio'); });
     }
 
     // Helper para calcular lo cobrado/abonado estrictamente dentro del período del reporte
@@ -5280,16 +5293,7 @@ function renderPdfPreview(){
     list=list.filter(c=>c.estatus==='Asistió');
     list.sort((a,b)=>(a.fecha+a.hora).localeCompare(b.fecha+b.hora));
 
-    // Función para detectar si una cita es de Convenio (sin comisión)
-    const isConvenioCita = (c) => {
-      const paqRaw = String(c.paquete || '').trim().toLowerCase();
-      const oriRaw = String(c.origen || '').trim().toLowerCase();
-      const tipRaw = String(c.tipo || '').trim().toLowerCase();
-      const traRaw = String(c.tratamiento || '').trim().toLowerCase();
-      return oriRaw.includes('convenio') || paqRaw.includes('convenio') || tipRaw.includes('convenio') || traRaw.includes('convenio');
-    };
-
-    // Función oficial de cálculo de comisión por cita
+    // Función oficial de cálculo de comisión por cita (usa isConvenioCita global)
     const getComision = (c) => {
       if(isConvenioCita(c)) return 0; // En convenios no hay comisión
 
@@ -5349,7 +5353,7 @@ function renderPdfPreview(){
     };
 
     let sumComisiones = 0;
-    let countInd = 0, countDual = 0, countFam = 0;
+    let countInd = 0, countDual = 0, countFam = 0, countConv = 0;
     let sumInd = 0, sumDual = 0, sumFam = 0;
 
     let rowsHtml='';
@@ -5357,8 +5361,10 @@ function renderPdfPreview(){
       rowsHtml=`<tr><td colspan="7" style="text-align:center;padding:36px;color:#94a3b8;font-style:italic">No hay pacientes atendidos registrados en este período.</td></tr>`;
     } else {
       rowsHtml=list.map(c=>{
+        const isConv = isConvenioCita(c);
         const com = getComision(c);
         sumComisiones += com;
+        if(isConv) countConv++;
         const paq = c.paquete || 'Individual';
         if(paq === 'Dual'){ countDual++; sumDual += com; }
         else if(paq === 'Familiar'){ countFam++; sumFam += com; }
@@ -5373,7 +5379,7 @@ function renderPdfPreview(){
             <td style="text-align:center">
               <span style="font-weight:600;font-size:11px;padding:2px 7px;border-radius:4px;background:#f1f5f9;color:#334155">${esc(paq)}</span>
             </td>
-            <td style="text-align:center;font-weight:700;color:#059669">${fmtMoney(com)}</td>
+            <td style="text-align:center;font-weight:700;color:${isConv?'#64748b':'#059669'}" title="${isConv?'Convenio: sin comisión ni pago de valoración':''}">${fmtMoney(com)}</td>
             <td class="col-origen" style="text-align:right">${esc(fmtOrigenShort(c.origen))}</td>
           </tr>
         `;
@@ -5522,7 +5528,7 @@ function renderPdfPreview(){
           <div class="pdf-kpi">
             <div class="pdf-kpi-label">Comisiones del Período</div>
             <div class="pdf-kpi-val" style="color:#059669">${fmtMoney(sumComisiones)}</div>
-            <div style="font-size:10px;color:#64748b;margin-top:2px">Suma de paquetes atendidos</div>
+            <div style="font-size:10px;color:#64748b;margin-top:2px">${countConv > 0 ? `${countConv} Convenio (sin comisión)` : 'Suma de paquetes atendidos'}</div>
           </div>
           <div class="pdf-kpi">
             <div class="pdf-kpi-label">Meta Mes (${esc(mNameEs.split(' ')[0])})</div>
@@ -5631,11 +5637,13 @@ function renderPdfPreview(){
   const concl=asis+no;
   const tasa=concl>0?Math.round((asis/concl)*100)+'%':(tot>0?'0%':'—');
 
-  // Conteo por origen (Externo e Interno) tanto global de citas como de asistidos
+  // Conteo por origen (Externo, Interno y Convenio) tanto global de citas como de asistidos
   const totExt=list.filter(c=>c.origen&&c.origen.includes('Externa')).length;
   const totInt=list.filter(c=>c.origen&&c.origen.includes('Interna')).length;
+  const totConv=list.filter(c=>isConvenioCita(c)).length;
   const asisExt=list.filter(c=>c.estatus==='Asistió'&&c.origen&&c.origen.includes('Externa')).length;
   const asisInt=list.filter(c=>c.estatus==='Asistió'&&c.origen&&c.origen.includes('Interna')).length;
+  const asisConv=list.filter(c=>c.estatus==='Asistió'&&isConvenioCita(c)).length;
 
   const allKnownUsers = [...USUARIOS];
   const knownNames = new Set(allKnownUsers.map(u => u.nombre.toLowerCase()));
@@ -5657,7 +5665,8 @@ function renderPdfPreview(){
       const dVal=basisIsReg?(c.creadoEl||'').slice(0,10):c.fecha;
       const matchesOri = (repConfig.origen==='todos') ||
         (repConfig.origen==='externa' && c.origen && c.origen.includes('Externa')) ||
-        (repConfig.origen==='interna' && c.origen && c.origen.includes('Interna'));
+        (repConfig.origen==='interna' && c.origen && c.origen.includes('Interna')) ||
+        (repConfig.origen==='convenio' && isConvenioCita(c));
       return dVal>=startDate && dVal<=endDate && citaMatchesAsesor(c, u.id) && isRealCita(c) && matchesOri;
     });
     const uT=uCitas.length;
@@ -5720,8 +5729,8 @@ function renderPdfPreview(){
         <div class="pdf-kpi"><div class="pdf-kpi-label">% Asistencia</div><div class="pdf-kpi-val text-ok">${tasa}</div></div>
       </div>
 
-      <!-- DESGLOSE EXTERNO / INTERNO -->
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:-14px 0 22px;">
+      <!-- DESGLOSE EXTERNO / INTERNO / CONVENIO -->
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:-14px 0 22px;">
         <div style="background:#f8fafc;border:1px solid #e2e8f0;border-left:4px solid #0284c7;border-radius:8px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;">
           <div>
             <div style="font-size:10px;font-weight:700;color:#0284c7;text-transform:uppercase;letter-spacing:0.5px;">Publicidad Externa</div>
@@ -5739,6 +5748,16 @@ function renderPdfPreview(){
           </div>
           <div style="font-size:13px;font-weight:800;color:#0097a7;background:#ede9fe;padding:4px 10px;border-radius:6px;">
             ${totInt > 0 ? Math.round((asisInt / totInt) * 100) + '%' : '0%'}
+          </div>
+        </div>
+
+        <div style="background:#f8fafc;border:1px solid #e2e8f0;border-left:4px solid #d97706;border-radius:8px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;">
+          <div>
+            <div style="font-size:10px;font-weight:700;color:#d97706;text-transform:uppercase;letter-spacing:0.5px;">Convenio</div>
+            <div style="font-size:11.5px;color:#64748b;margin-top:2px;">Citas: <b style="font-size:14px;color:#0f172a;">${totConv}</b> · Asistieron: <b style="font-size:14px;color:#0097a7;">${asisConv}</b></div>
+          </div>
+          <div style="font-size:13px;font-weight:800;color:#b45309;background:#fef3c7;padding:4px 10px;border-radius:6px;">
+            ${totConv > 0 ? Math.round((asisConv / totConv) * 100) + '%' : '0%'}
           </div>
         </div>
       </div>
@@ -5797,13 +5816,19 @@ function renderPdfPreview(){
             <td style="text-align:center;font-weight:600;padding:8px 4px">${asisInt}</td>
             <td style="text-align:center;font-weight:700;color:#0097a7;padding:8px 4px">${totInt > 0 ? Math.round((asisInt / totInt) * 100) + '%' : '0%'}</td>
           </tr>
+          <tr>
+            <td style="text-align:left;font-weight:600;padding:8px 4px"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#d97706;margin-right:6px"></span>Convenio</td>
+            <td style="text-align:center;padding:8px 4px"><b>${totConv}</b></td>
+            <td style="text-align:center;font-weight:600;padding:8px 4px">${asisConv}</td>
+            <td style="text-align:center;font-weight:700;color:#0097a7;padding:8px 4px">${totConv > 0 ? Math.round((asisConv / totConv) * 100) + '%' : '0%'}</td>
+          </tr>
         </tbody>
         <tfoot>
           <tr style="background:#f8fafc;font-weight:700">
             <td style="text-align:left;border-top:2px solid #0097a7;padding:8px 4px">TOTAL</td>
-            <td style="text-align:center;border-top:2px solid #0097a7;padding:8px 4px">${totExt + totInt}</td>
-            <td style="text-align:center;border-top:2px solid #0097a7;padding:8px 4px">${asisExt + asisInt}</td>
-            <td style="text-align:center;border-top:2px solid #0097a7;color:#0097a7;padding:8px 4px">${(totExt + totInt) > 0 ? Math.round(((asisExt + asisInt) / (totExt + totInt)) * 100) + '%' : '0%'}</td>
+            <td style="text-align:center;border-top:2px solid #0097a7;padding:8px 4px">${totExt + totInt + totConv}</td>
+            <td style="text-align:center;border-top:2px solid #0097a7;padding:8px 4px">${asisExt + asisInt + asisConv}</td>
+            <td style="text-align:center;border-top:2px solid #0097a7;color:#0097a7;padding:8px 4px">${(totExt + totInt + totConv) > 0 ? Math.round(((asisExt + asisInt + asisConv) / (totExt + totInt + totConv)) * 100) + '%' : '0%'}</td>
           </tr>
         </tfoot>
       </table>
@@ -6024,7 +6049,7 @@ function computeLeadsFunnel(leads, period, refDate){
   const noAsistieronList = leads.filter(l => isNoAsistio(l.estatus));
   const noAsistieron = noAsistieronList.length;
 
-  const ingresosConsultas = asistieron * 350;
+  const ingresosConsultas = asistieronList.filter(l => !isConvenioCita(l)).length * 350;
   let ingresosPresupuestos = 0;
   asistieronList.forEach(l => {
     const cleanTel = (l.telefono || '').replace(/\D/g, '');
@@ -6450,8 +6475,9 @@ function openLeadModal(id){
       <div class="field">
         <label class="l">Canal Publicitario (Origen)</label>
         <select class="inp" id="l-ori">
-          <option value="Publicidad Externa" ${l.origen !== 'Publicidad Interna' ? 'selected' : ''}>Publicidad Externa</option>
+          <option value="Publicidad Externa" ${l.origen !== 'Publicidad Interna' && l.origen !== 'Convenio' ? 'selected' : ''}>Publicidad Externa</option>
           <option value="Publicidad Interna" ${l.origen === 'Publicidad Interna' ? 'selected' : ''}>Publicidad Interna</option>
+          <option value="Convenio" ${l.origen === 'Convenio' ? 'selected' : ''}>Convenio</option>
         </select>
       </div>
       <div class="field">
